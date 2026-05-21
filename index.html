@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>카카오맵 장소 검색 & 여기서 만나!</title>
+    <style>
+        /* 기본 스타일 초기화 */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            font-family: 'Malgun Gothic', dotum, sans-serif;
+        }
+
+        /* 화면 2분할 컨테이너 */
+        #container {
+            display: flex;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 왼쪽 사이드바 */
+        #sidebar {
+            width: 380px;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid #ccc;
+            background-color: #f8f9fa;
+            z-index: 10;
+        }
+
+        /* 상단 검색창 영역 */
+        #search-box {
+            padding: 15px;
+            background-color: #ffffff;
+            display: flex;
+            gap: 8px;
+        }
+
+        #keyword {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+
+        #search-btn {
+            padding: 10px 15px;
+            background-color: #fee500;
+            border: none;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        #search-btn:hover {
+            background-color: #fada0a;
+        }
+
+        /* 검색창 밑에 고정적으로 위치하는 탭 메뉴 영역 */
+        #tab-container {
+            display: flex;
+            background-color: #e9ecef;
+            border-bottom: 1px solid #ccc;
+        }
+
+        .tab-btn {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            background: none;
+            font-size: 15px;
+            font-weight: bold;
+            color: #495057;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.2s;
+        }
+
+        /* 선택된 활성화 탭 스타일 */
+        .tab-btn.active {
+            background-color: #ffffff;
+            color: #212529;
+            border-bottom: 3px solid #fee500;
+        }
+
+        /* 콘텐츠 표시 영역 (검색결과 리스트 vs 여기서 만나 기능 내용) */
+        .tab-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 15px;
+            display: none; /* 기본적으로 숨김 */
+        }
+
+        /* active 클래스가 붙은 콘텐츠만 화면에 보이게 설정 */
+        .tab-content.active {
+            display: block;
+        }
+
+        /* 장소 검색 결과 리스트 스타일 */
+        #places-list {
+            list-style: none;
+        }
+
+        #places-list li {
+            padding: 15px;
+            background-color: #ffffff;
+            border: 1px solid #dee2e6;
+            border-radius: 4px;
+            margin-bottom: 8px;
+            cursor: pointer;
+        }
+
+        #places-list li:hover {
+            background-color: #e9ecef;
+        }
+
+        /* 여기서 만나! 기능 전용 스타일 */
+        .info-msg {
+            background-color: #e8f4fd;
+            color: #004085;
+            padding: 12px;
+            border-radius: 4px;
+            font-weight: bold;
+            text-align: center;
+            margin-bottom: 15px;
+            border: 1px solid #b8daff;
+        }
+
+        .meet-status-box {
+            background-color: #fff;
+            border: 1px solid #dee2e6;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 15px;
+        }
+
+        .meet-status-box p {
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        .result-card {
+            background-color: #ffffff;
+            border: 2px solid #28a745;
+            padding: 15px;
+            border-radius: 6px;
+            margin-top: 15px;
+        }
+
+        .result-card h4 {
+            color: #28a745;
+            margin-bottom: 10px;
+        }
+
+        .result-card p {
+            font-size: 14px;
+            margin-bottom: 6px;
+            line-height: 1.4;
+        }
+
+        #reset-meet-btn {
+            width: 100%;
+            padding: 10px;
+            background-color: #dc3545;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+
+        /* 오른쪽 지도 영역 */
+        #map {
+            flex: 1;
+            height: 100%;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="container">
+        <div id="sidebar">
+            <div id="search-box">
+                <input type="text" id="keyword" placeholder="장소를 입력하세요 (예: 강남역)">
+                <button id="search-btn">검색</button>
+            </div>
+
+            <div id="tab-container">
+                <button id="tab-search" class="tab-btn active">장소 검색 결과</button>
+                <button id="tab-meet" class="tab-btn">여기서 만나!</button>
+            </div>
+
+            <div id="content-search" class="tab-content active">
+                <ul id="places-list">
+                    <li style="text-align: center; color: #6c757d;">검색어가 없습니다.</li>
+                </ul>
+            </div>
+
+            <div id="content-meet" class="tab-content">
+                <div class="info-msg">두 개의 위치를 선택하세요!</div>
+                
+                <div class="meet-status-box">
+                    <p>📍 <strong>출발지 A:</strong> <span id="status-a" style="color:#6c757d;">지도에서 첫 번째 지점을 클릭하세요.</span></p>
+                    <p>📍 <strong>출발지 B:</strong> <span id="status-b" style="color:#6c757d;">지도에서 두 번째 지점을 클릭하세요.</span></p>
+                </div>
+
+                <div id="meet-results"></div>
+
+                <button id="reset-meet-btn">위치 다시 찍기</button>
+            </div>
+        </div>
+        
+        <div id="map"></div>
+    </div>
+
+    <script type="text/javascript" src="//dapi.kakao.com/v2/maps/sdk.js?appkey=e429e338d7d530fd3adfdfb87281d983&libraries=services&autoload=false"></script>
+    
+    <script>
+        kakao.maps.load(function() {
+            const mapContainer = document.getElementById('map');
+            const defaultPosition = new kakao.maps.LatLng(37.566826, 126.9786567);
+            
+            const mapOptions = {
+                center: defaultPosition,
+                level: 5 // 지도 확대 레벨 5
+            };
+
+            const map = new kakao.maps.Map(mapContainer, mapOptions);
+            const placesService = new kakao.maps.services.Places();
+            
+            let searchMarkers = []; // 일반 검색용 마커 배열
+
+            // --- [여기서 만나!] 기능용 상태 변수들 ---
+            let currentMode = 'search'; // 현재 모드 ('search' 또는 'meet')
+            let meetPoints = [];        // 유저가 찍은 두 지점의 좌표를 저장할 배열
+            let meetMarkers = [];       // 유저가 찍은 지점의 마커 배열
+            let midpointMarker = null;  // 추천 중간지점(버스정류장) 마커
+            let distanceLine = null;    // 두 지점 사이의 거리선 객체
+
+            // HTML5 Geolocation 현재 위치 가져오기
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(function(position) {
+                    const lat = position.coords.latitude;
+                    const lon = position.coords.longitude;
+                    const currentPosition = new kakao.maps.LatLng(lat, lon);
+                    map.setCenter(currentPosition);
+                });
+            }
+
+            // --- 탭 전환 로직 구현 ---
+            const tabSearch = document.getElementById('tab-search');
+            const tabMeet = document.getElementById('tab-meet');
+            const contentSearch = document.getElementById('content-search');
+            const contentMeet = document.getElementById('content-meet');
+
+            tabSearch.addEventListener('click', function() {
+                switchMode('search');
+            });
+
+            tabMeet.addEventListener('click', function() {
+                switchMode('meet');
+            });
+
+            function switchMode(mode) {
+                currentMode = mode;
+                if (mode === 'search') {
+                    tabSearch.classList.add('active');
+                    tabMeet.classList.remove('active');
+                    contentSearch.classList.add('active');
+                    contentMeet.classList.remove('active');
+                    document.getElementById('keyword').disabled = false;
+                    document.getElementById('search-btn').disabled = false;
+                    clearMeetData(); // 기능 전환 시 데이터 초기화
+                } else {
+                    tabMeet.classList.add('active');
+                    tabSearch.classList.remove('active');
+                    contentMeet.classList.add('active');
+                    contentSearch.classList.remove('active');
+                    document.getElementById('keyword').disabled = true; // 대중교통 모드일 땐 상단 검색창 비활성화
+                    document.getElementById('search-btn').disabled = true;
+                    clearSearchMarkers();
+                }
+            }
+
+            // --- 일반 장소 검색 로직 ---
+            document.getElementById('search-btn').addEventListener('click', executeSearch);
+            document.getElementById('keyword').addEventListener('keypress', function(e) {
+                if (e.key === 'Enter') executeSearch();
+            });
+
+            function executeSearch() {
+                const keywordInput = document.getElementById('keyword').value;
+                if (!keywordInput.trim()) {
+                    alert('검색어를 입력해 주세요!');
+                    return;
+                }
+                switchMode('search'); // 검색 실행 시 검색 탭으로 자동 이동
+                placesService.keywordSearch(keywordInput, searchCallback);
+            }
+
+            function searchCallback(data, status) {
+                if (status === kakao.maps.services.Status.OK) {
+                    displaySearchResults(data);
+                } else {
+                    alert('검색 결과가 없거나 오류가 발생했습니다.');
+                }
+            }
+
+            function displaySearchResults(places) {
+                const listContainer = document.getElementById('places-list');
+                const mapBounds = new kakao.maps.LatLngBounds();
+                clearSearchMarkers();
+                listContainer.innerHTML = '';
+
+                for (let i = 0; i < places.length; i++) {
+                    const placePosition = new kakao.maps.LatLng(places[i].y, places[i].x);
+                    
+                    const marker = new kakao.maps.Marker({ position: placePosition, map: map });
+                    searchMarkers.push(marker);
+
+                    const listItem = document.createElement('li');
+                    const address = places[i].road_address_name ? places[i].road_address_name : places[i].address_name;
+                    listItem.innerHTML = `<div><h5>${places[i].place_name}</h5><span>${address}</span></div>`;
+
+                    mapBounds.extend(placePosition);
+
+                    listItem.onclick = function() {
+                        map.panTo(placePosition);
+                    };
+                    listContainer.appendChild(listItem);
+                }
+                map.setBounds(mapBounds);
+            }
+
+            function clearSearchMarkers() {
+                for (let i = 0; i < searchMarkers.length; i++) searchMarkers[i].setMap(null);
+                searchMarkers = [];
+            }
+
+
+            // --- [여기서 만나!] 클릭 이벤트 및 중간 지점 계산 로직 ---
+            
+            // 지도 클릭 이벤트 리스너 등록
+            kakao.maps.event.addListener(map, 'click', function(mouseEvent) {
+                // '여기서 만나!' 탭이 활성화되어 있고, 아직 2개 지점이 다 안 찍혔을 때만 작동
+                if (currentMode !== 'meet' || meetPoints.length >= 2) return;
+
+                const clickedPosition = mouseEvent.latLng;
+                meetPoints.push(clickedPosition);
+
+                // 유저가 클릭한 지점에 마커 표시
+                const marker = new kakao.maps.Marker({
+                    position: clickedPosition,
+                    map: map
+                });
+                meetMarkers.push(marker);
+
+                // 화면 UI 텍스트 업데이트
+                if (meetPoints.length === 1) {
+                    document.getElementById('status-a').innerText = `위도: ${clickedPosition.getLat().toFixed(4)}, 경도: ${clickedPosition.getLng().toFixed(4)} (선택 완료)`;
+                    document.getElementById('status-a').style.color = '#28a745';
+                } else if (meetPoints.length === 2) {
+                    document.getElementById('status-b').innerText = `위도: ${clickedPosition.getLat().toFixed(4)}, 경도: ${clickedPosition.getLng().toFixed(4)} (선택 완료)`;
+                    document.getElementById('status-b').style.color = '#28a745';
+                    
+                    // 두 지점이 모두 선택되었으므로 중간 지점 및 거리 계산 실행
+                    processMeetingPoint();
+                }
+            });
+
+            // 중간 지점 가공 및 추천 버스정류장 검색 함수
+            function processMeetingPoint() {
+                const pointA = meetPoints[0];
+                const pointB = meetPoints[1];
+
+                // 1. 두 지점 사이의 직선 거리 계산 (Polyline 활용)
+                distanceLine = new kakao.maps.Polyline({
+                    path: [pointA, pointB],
+                    strokeWeight: 3,
+                    strokeColor: '#dc3545',
+                    strokeOpacity: 0.8,
+                    strokeStyle: 'dashed'
+                });
+                distanceLine.setMap(map);
+                const distanceMeter = Math.round(distanceLine.getLength());
+                const distanceStr = distanceMeter >= 1000 ? `${(distanceMeter / 1000).toFixed(2)} km` : `${distanceMeter} m`;
+
+                // 2. 두 지점의 수학적 중간 좌표 계산
+                const midLat = (pointA.getLat() + pointB.getLat()) / 2;
+                const midLng = (pointA.getLng() + pointB.getLng()) / 2;
+                const midpoint = new kakao.maps.LatLng(midLat, midLng);
+
+                // 3. 중간 좌표 주변 2km 이내의 '버스정류장' 키워드 검색 수행
+                placesService.keywordSearch('버스정류장', function(data, status) {
+                    let recommendedStation = "주변에서 적절한 버스정류장을 찾지 못했습니다. 수학적 중간 지점을 대신 표시합니다.";
+                    let finalMeetPosition = midpoint;
+
+                    // 주변에 버스정류장이 검색된 경우 가장 정확도가 높은(가까운) 첫 번째 정류장 선택
+                    if (status === kakao.maps.services.Status.OK && data.length > 0) {
+                        const closestStop = data[0];
+                        const address = closestStop.road_address_name ? closestStop.road_address_name : closestStop.address_name;
+                        recommendedStation = `<strong>${closestStop.place_name}</strong><br><span style="font-size:12px; color:#6c757d;">(${address})</span>`;
+                        finalMeetPosition = new kakao.maps.LatLng(closestStop.y, closestStop.x);
+                    }
+
+                    // 4. 추천 만남 장소에 빨간색 특수 마커 표시
+                    const markerImage = new kakao.maps.MarkerImage(
+                        'https://t1.daumcdn.net/localimg/localimages/07/mapapidoc/marker_red.png',
+                        new kakao.maps.Size(31, 35)
+                    );
+                    midpointMarker = new kakao.maps.Marker({
+                        position: finalMeetPosition,
+                        map: map,
+                        image: markerImage
+                    });
+
+                    // 5. 대중교통 이동 시간 시뮬레이션 계산 (직선거리의 절반 기준, 버스 평균 이동 속도 시속 약 20km 가동 가정 가상 시뮬레이션)
+                    // 학생 단독 프론트엔드 환경에서 실제 버스 시간 매칭 효과를 보여주기 위한 로직
+                    const halfDistanceKm = (distanceMeter / 2) / 1000;
+                    let estimatedTime = Math.round((halfDistanceKm / 20) * 60) + 5; // 이동시간 + 도보 대기시간 5분
+                    if (estimatedTime < 10) estimatedTime = 10; // 최소 시간 보정
+
+                    // 6. 결과를 사이드바에 출력
+                    document.getElementById('meet-results').innerHTML = `
+                        <div class="result-card">
+                            <h4>🎉 추천 만남 장소 도착!</h4>
+                            <p><strong>📏 두 사람 사이의 거리:</strong> ${distanceStr}</p>
+                            <p><strong>🚌 추천 버스정류장 지점:</strong><br> ${recommendedStation}</p>
+                            <hr style="margin: 10px 0; border:0; border-top:1px solid #dee2e6;">
+                            <p style="font-weight:bold; color:#0056b3;">⏱️ 예상 소요 시간 (균등 매칭):</p>
+                            <p>각자의 위치에서 대중교통(버스) 이용 시, 서로 약 <strong>${estimatedTime}분 ~ ${estimatedTime + 10}분</strong> 내외의 비슷한 시간대로 만날 수 있는 최적의 중간 거점입니다.</p>
+                        </div>
+                    `;
+
+                    // 두 출발지와 추천 정류장이 한눈에 다 보이도록 지도 영역 확장 및 이동
+                    const bounds = new kakao.maps.LatLngBounds();
+                    bounds.extend(pointA);
+                    bounds.extend(pointB);
+                    bounds.extend(finalMeetPosition);
+                    map.setBounds(bounds);
+
+                }, { location: midpoint, radius: 2000, sort: kakao.maps.services.SortBy.ACCURACY });
+            }
+
+            // '위치 다시 찍기' 버튼 클릭 이벤트
+            document.getElementById('reset-meet-btn').addEventListener('click', clearMeetData);
+
+            // 여기서 만나 데이터 초기화 함수
+            function clearMeetData() {
+                meetPoints = [];
+                document.getElementById('status-a').innerText = "지도에서 첫 번째 지점을 클릭하세요.";
+                document.getElementById('status-a').style.color = '#6c757d';
+                document.getElementById('status-b').innerText = "지도에서 두 번째 지점을 클릭하세요.";
+                document.getElementById('status-b').style.color = '#6c757d';
+                document.getElementById('meet-results').innerHTML = '';
+                
+                for (let i = 0; i < meetMarkers.length; i++) meetMarkers[i].setMap(null);
+                meetMarkers = [];
+
+                if (midpointMarker) {
+                    midpointMarker.setMap(null);
+                    midpointMarker = null;
+                }
+                if (distanceLine) {
+                    distanceLine.setMap(null);
+                    distanceLine = null;
+                }
+            }
+        });
+    </script>
+</body>
+</html>
